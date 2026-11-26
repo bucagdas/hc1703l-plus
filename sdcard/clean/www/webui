@@ -11,7 +11,7 @@
 #   POST webui?c=md_save&v=s1.t0.z0-0-3-10_6-2-3-4   save clean/md.conf; sensitivity and tracking apply at once, zones at the next boot
 #   POST webui?c=nightly_on|nightly_off   nightly restart of the stock p2pcam: kept in clean/NOREBOOT, applied at once
 #   GET  webui?s=cam                camera settings: saved (clean/cam.conf) and running ("now_" prefix)
-#   POST webui?c=cam_save&v=n200.d3300.h1.p0.r1.v6.s1.m8.c0.o1.t0   save clean/cam.conf; live where possible
+#   POST webui?c=cam_save&v=n200.d3300.h1.p0.r1.v6.s1.m8.c0.o1.t0.l60   save clean/cam.conf; live where possible
 #   GET  webui?s=listen             live microphone: raw 8 kHz A-law from the RTSP audio track (clean/bin/snd)
 #   POST webui?c=chime              play the test chime;  POST webui?c=speak (body: 8 kHz A-law WAV, <= 30 s)
 #   POST webui?c=day_retest          let auto mode re-check daylight now (/tmp/forceday)
@@ -246,6 +246,7 @@ cam_save(){
       c[012]) echo "nightcolor=${p#c}" ;;
       o-1|o[0-3]) echo "osd=${p#o}" ;;
       t[01]) echo "rotate=${p#t}" ;;
+      l60|l120|l180) echo "cliplen=${p#l}" ;;
       *) echo "bad" ;;
     esac
   done > $n
@@ -267,7 +268,7 @@ cam_save(){
     fi
     # Anything p2pcam does not take live (or did not take) needs a boot.
     /tmp/mdcfg state "$pid" > /tmp/cam.now 2>/dev/null || ok=0
-    for k in night day recmode volume mic nightcolor rotate osd; do
+    for k in night day recmode volume mic nightcolor rotate osd cliplen; do
       w=$(kv $k $C/cam.conf)
       [ -z "$w" ] || [ "$w" = "$(kv $k /tmp/cam.now)" ] || ok=0
     done
@@ -779,6 +780,15 @@ body>footer{max-width:1240px;margin:0 auto;padding:0 16px 24px;font-size:12px;co
             </div>
             <p class="hint" data-i18n="h_rec">Continuous recording fills the card fast and deletes the oldest days first.</p>
           </div>
+          <div class="set" data-key="l">
+            <div class="lab"><span data-i18n="cam_clip">Clip length</span><span class="dot" aria-hidden="true"></span></div>
+            <div class="seg" role="group" data-i18n-label="cam_clip">
+              <button type="button" data-cam="l" data-v="60" data-i18n="l60">1 min</button>
+              <button type="button" data-cam="l" data-v="120" data-i18n="l120">2 min</button>
+              <button type="button" data-cam="l" data-v="180" data-i18n="l180">3 min</button>
+            </div>
+            <p class="hint" data-i18n="h_clip">Longest clip. Longer motion continues in the next clip. 3 min is about 60 MB.</p>
+          </div>
         </div>
         <div class="cb">
           <h3 data-i18n="g_picsound">Picture and sound</h3>
@@ -915,7 +925,7 @@ en:{reading:'Reading status…',live:'Live preview',preview_alt:'Camera preview'
  src_ntp:'from the router',src_browser:'from a browser',src_manual:'set by hand',src_none:'not set',clock_synced:'Camera clock set from this browser.',
  cam_title:'Camera settings',cam_nightview:'Night picture',nc0:'Infrared',nc1:'Colour + motion',nc2:'Colour',
  cam_night:'Switch to night',cam_day:'Back to day',earlier:'Earlier',dflt:'Default',later:'Later',cam_hourly:'Hourly day check',retest:'Check now',
- cam_person:'Person detection',p0:'Auto',p70:'Strict',p40:'Medium',p10:'Loose',cam_rec:'SD recording',r1:'Motion events',r2:'Continuous',
+ cam_person:'Person detection',p0:'Auto',p70:'Strict',p40:'Medium',p10:'Loose',cam_rec:'SD recording',r1:'Motion events',r2:'Continuous',cam_clip:'Clip length',l60:'1 min',l120:'2 min',l180:'3 min',h_clip:'Longest clip. Longer motion continues in the next clip. 3 min is about 60 MB.',
  cam_vol:'Speaker volume',cam_osd:'Time stamp',o0:'Top left',o1:'Top right',o2:'Bottom left',o3:'Bottom right',cam_rotate:'Picture direction',t0:'Normal',t1:'180°',
  g_daynight:'Night and day',g_detrec:'Detection and recording',g_picsound:'Picture',snd_title:'Sound settings',chime:'Test sound',h_chime:'The test sound uses the saved volume.',cam_voice:'Voice prompts',h_voice:'The stock setup prompts (Wi-Fi, reset).',cam_mic:'Microphone sensitivity',listen_title:'Live listening',listen:'Listen',listen_stop:'Stop',h_listen:'From the camera microphone, about a second behind. VLC also plays the RTSP address with sound.',listen_fail:'Listening could not start',listen_busy:'Someone else is already listening',listen_end:'Listening stopped',send_title:'Send sound',snd_pick:'Choose a sound file',h_send:'Up to 30 s, played on the camera speaker. On Android the file picker can also record. Live talk needs HTTPS.',snd_prep:'Preparing the sound…',snd_play:'Playing on the camera ({0} s)…',snd_long:'only the first 30 s are sent',snd_bad:'This file could not be read.',chimed:'test sound played',spoke:'sound played',ERR_busy:'the speaker is busy, try again in a moment',boot_legend:'Applies after a reboot',
  h_nightcolor:'Colour modes turn the white light on at night.',h_day:'Returning too early can make the camera switch back and forth.',
@@ -953,7 +963,7 @@ tr:{reading:'Durum okunuyor…',live:'Canlı önizleme',preview_alt:'Kamera öni
  src_ntp:'yönlendiriciden',src_browser:'tarayıcıdan',src_manual:'elle',src_none:'ayarlanmadı',clock_synced:'Kamera saati bu tarayıcıdan ayarlandı.',
  cam_title:'Kamera ayarları',cam_nightview:'Gece görüntüsü',nc0:'Kızılötesi',nc1:'Renkli + hareket',nc2:'Renkli',
  cam_night:'Geceye geçiş',cam_day:'Gündüze dönüş',earlier:'Erken',dflt:'Varsayılan',later:'Geç',cam_hourly:'Saat başı gündüz denemesi',retest:'Şimdi dene',
- cam_person:'Kişi algılama',p0:'Otomatik',p70:'Sıkı',p40:'Orta',p10:'Gevşek',cam_rec:'SD kayıt',r1:'Hareket olayları',r2:'Sürekli',
+ cam_person:'Kişi algılama',p0:'Otomatik',p70:'Sıkı',p40:'Orta',p10:'Gevşek',cam_rec:'SD kayıt',r1:'Hareket olayları',r2:'Sürekli',cam_clip:'Klip uzunluğu',l60:'1 dk',l120:'2 dk',l180:'3 dk',h_clip:'En uzun klip. Daha uzun hareket sonraki klipte sürer. 3 dk yaklaşık 60 MB eder.',
  cam_vol:'Hoparlör sesi',cam_osd:'Saat damgası',o0:'Sol üst',o1:'Sağ üst',o2:'Sol alt',o3:'Sağ alt',cam_rotate:'Görüntü yönü',t0:'Normal',t1:'180°',
  g_daynight:'Gece ve gündüz',g_detrec:'Algılama ve kayıt',g_picsound:'Görüntü',snd_title:'Ses ayarları',chime:'Test sesi',h_chime:'Test sesi kayıtlı ses düzeyiyle çalar.',cam_voice:'Sesli uyarılar',h_voice:'Stok yazılımın kurulum uyarıları (WiFi, sıfırlama).',cam_mic:'Mikrofon hassasiyeti',listen_title:'Canlı dinleme',listen:'Dinle',listen_stop:'Durdur',h_listen:'Kamera mikrofonundan, yaklaşık bir saniye gecikmeli. VLC de RTSP adresini sesli çalar.',listen_fail:'Dinleme başlatılamadı',listen_busy:'Başka biri zaten dinliyor',listen_end:'Dinleme durdu',send_title:'Ses gönder',snd_pick:'Ses dosyası seç',h_send:'En çok 30 sn, kameranın hoparlöründe çalınır. Android\'de dosya seçici kayıt da yapabilir. Canlı konuşma HTTPS ister.',snd_prep:'Ses hazırlanıyor…',snd_play:'Kamerada çalınıyor ({0} sn)…',snd_long:'yalnız ilk 30 sn gönderilir',snd_bad:'Bu dosya okunamadı.',chimed:'test sesi çalındı',spoke:'ses çalındı',ERR_busy:'hoparlör meşgul, biraz sonra tekrar deneyin',boot_legend:'Yeniden başlatınca uygulanır',
  h_nightcolor:'Renkli modlarda geceleri beyaz ışık yanar.',h_day:'Çok erken dönüş, kameranın gidip gelmesine yol açabilir.',
@@ -1224,7 +1234,7 @@ $('#mdreset').onclick=function(){
   drawMd();
 };
 // Camera settings. Each button group edits one key; a key without a saved value shows what p2pcam runs with now.
-var CK={c:'nightcolor',n:'night',d:'day',h:'hourly',p:'person',r:'recmode',v:'volume',s:'voice',m:'mic',o:'osd',t:'rotate'},cam={},camBase={};
+var CK={c:'nightcolor',n:'night',d:'day',h:'hourly',p:'person',r:'recmode',l:'cliplen',v:'volume',s:'voice',m:'mic',o:'osd',t:'rotate'},cam={},camBase={};
 var BOOTK={c:1,o:1,t:1,m:1};
 function drawCam(){
   document.querySelectorAll('button[data-cam]').forEach(function(b){b.classList.toggle('on',cam[b.dataset.cam]===b.dataset.v)});
@@ -1240,7 +1250,9 @@ function loadCam(){
   fetch('webui?s=cam',{cache:'no-store'}).then(function(r){return r.text()}).then(function(x){
     var saved={},now={};
     x.split('\n').forEach(function(l){var i=l.indexOf('=');if(i<1)return;var k=l.slice(0,i),v=l.slice(i+1);if(k.indexOf('now_')===0)now[k.slice(4)]=v;else saved[k]=v});
-    Object.keys(CK).forEach(function(s){var k=CK[s];cam[s]=k in saved?saved[k]:(k==='person'?'0':now[k])});
+    // A running value with no button (e.g. a clip length set outside the panel) is not sent back on save.
+    Object.keys(CK).forEach(function(s){var k=CK[s];cam[s]=k in saved?saved[k]:(k==='person'?'0':now[k]);
+      if(!(k in saved)&&!document.querySelector('button[data-cam="'+s+'"][data-v="'+cam[s]+'"]'))cam[s]=undefined});
     camBase=Object.assign({},cam);
     var na=now.hourly_switch!=='1';
     document.querySelectorAll('button[data-cam="h"],#retest').forEach(function(b){b.disabled=na});

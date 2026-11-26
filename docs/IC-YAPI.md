@@ -51,6 +51,7 @@ Plus, 1. adımda `/bak/p2pcam.sqfs` ve `/bak/sensor.sh` üzerine RAM kopyaları 
 | 18 | `0x5fe6e` | alt akış (640×360) VBR tavanı 384 → 768 kbps |
 | 19 | `0x1d6c08` | olay kaydı en yeni anahtar kare yerine, en yeni kareden en çok 10 sn eski olan en eski anahtar kareden başlar (`asm/prerec.S`). Doğrulandı: klipler olaydan 9 sn önce başlıyor, önceden 1–3 sn |
 | 20 | `0x3a16c` | SD kayıt halka tamponu 1 MiB → 4 MiB, tam bit hızında 10 sn sığsın diye |
+| 21 | `0x1e23b0` | MP4 yazıcısı: zaman damgası geriye giden örneğin süresi eksi yerine 0 olur (`asm/stts.S`, bkz. Ses) |
 
 `bind_lo`, `req_gate` ve `day_probe`, 9. yamadan sonra ölü kod olan Tange komut işleyicisi alanında durur. Yerel
 üretici API'si (`http://127.0.0.1:8001/...`; `httpclt`, panel ve `mo.sh` kullanır) çalışmaya devam eder.
@@ -121,6 +122,11 @@ kesişmeyen olay atılır (`0x33a24`), takip açıksa bu denetim atlanır. Geçe
 30 sn'lik olay kaydını başlatır (`FUN_001d5a9e(0,2,0x1e)`). Bölge sayısı −1 bütün kare demektir.
 Kaydedici (libmyRecord) ilk kareleri son karelerin tutulduğu bir halka tampondan alır. Stok sürüm en yeni anahtar
 kareden, olayda bir öncekinden başlar; bu yüzden klip olaydan yalnız 1–4 sn önce başlıyordu (yama 19–20).
+Kayıt sırasında hareket sürerse kayıt uzar: her olay geri sayımı yeniden 30 sn'ye kurar. Bir klip dosyası 60 sn'yi
+geçmez: sonraki dosya kendi ön kaydıyla başlar. Bu yüzden uzun bir hareket, birkaç saniye örtüşen 60 sn'lik klipler
+halinde kaydedilir. Kaydedici bir dosyayı boyut ya da süre sınırını geçince kapatır (`0x3a437c` MB, varsayılan 100;
+`0x3a4380` sn, varsayılan 600; günlük satırı "exceed limit"). `p2pcam` açılışta süre sınırının üzerine hwcfg anahtarı
+`record_time`'ı (varsayılan 60) yazar. Paneldeki klip uzunluğu (`cliplen`) bunu açılışta ve canlı değiştirir.
 
 Tek bölgeyle yürüyüş testi: bölge dışında dakikalarca hareket eden kişi klip üretmedi, bölgeye girince saniyeler
 içinde klip başladı (iki kez). Girmeden önce `0x33a24`'e hiç olay ulaşmamıştı (ilk çağrı bayrağı `0x3a86a4` set
@@ -217,6 +223,7 @@ kullanır.
 | `hourly` | hwcfg `only_wireless_bind` (`0x3a52c4`) + 17. yama | evet | `FUN_000370f8`: otomatik mod 04:00–16:59 arasında her saatin ilk 10 sn'sinde gündüze zorlar. `/tmp/forceday` yine denetim yaptırır (en çok dakikada bir) |
 | `person` | float `0x3a1418` | evet | stok, `motion_level` 0 / 1 / 2 için 0,7 / 0,4 / 0,1 kullanır |
 | `recmode` | devParam `0x2c4` | 0↔1 | 2 = sürekli + olay, açılışta kurulur. Sürekli kayıt parçaları `*.mp4`, olay klipleri `*M.mp4` adını alır |
+| `cliplen` | hwcfg `record_time` → `0x3a4380` | evet | en uzun klip dosyası, saniye: 60, 120 ya da 180 (canlı okundu: açılışta 60, yazınca 120) |
 | `volume` | devParam `0x3bc` (×10) | evet | her çalmada okunur |
 | `voice` | `/bak/VOICE.tgz` üzerine boş bir RAM dosyası | evet | `start.sh`, `debug_cmd.sh`'den sonra onu `/tmp/VOICE` içine açar; panel dosyaları canlı siler ya da yeniden açar |
 | `mic` | devParam `0x3c0` (×10) | açılış | `0x261eb0`'daki kazanç tablosunun sırası (`FUN_000b7cc4`, "mic Value"); 0 ise hwcfg `mic_value` (8). Ses başlarken bir kez uygulanır |
@@ -238,6 +245,13 @@ okumayı bırakınca biter. `p2pcam` sesi 8001 komutu `playaudio?file=` ile çal
 yanıt verir. Stok uyarılar 8 kHz mono A-law WAV dosyalarıdır; panel seçilen ses dosyasını tarayıcıda aynı biçime
 çevirir (en çok 30 sn, tepe normalize) ve `snd recv` çalınmadan önce dosyayı denetler. Canlı konuşma tarayıcı
 mikrofonunu ister; tarayıcılar mikrofona yalnız güvenli kaynaklarda (HTTPS ya da localhost) izin verir.
+
+Klipler aynı A-law sesi MP4 içinde tutar (örnek girdisi `alaw`, 320 baytlık bir örnek = 40 ms, zaman ölçeği 1000).
+Tarayıcılar bunu çalamaz; galeri sesi çözer ve sessize alınmış videonun yanında Web Audio ile çalar. Stok MP4
+yazıcısı her örneğin süresini iki varış zaman damgasının farkı olarak yazar. Bir ses zaman damgası geriye gidince
+(46 klibin 17'sinde; çoğunlukla 9–10. saniyede, ön kayıt ile canlı karelerin birleştiği yerde) eksi değer `stts`'ye
+yaklaşık 4 294 967 sn olarak yazılır. VLC o noktadan sonra ses çalmaz; ffmpeg sorunu gizler. Yama 21 bu örneğin
+süresini 0 yapar. Eski klipler `ffmpeg -i klip.mp4 -c copy -f mov klip.mov` sonrası VLC'de sesle çalar.
 
 ## Bulut uç noktaları
 

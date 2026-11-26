@@ -52,6 +52,7 @@ Plus binds RAM copies over `/bak/p2pcam.sqfs` and `/bak/sensor.sh` from step 1, 
 | 18 | `0x5fe6e` | sub stream (640×360) VBR cap 384 → 768 kbps |
 | 19 | `0x1d6c08` | event recordings start at the oldest keyframe at most 10 s before the newest frame, instead of the newest keyframe (`asm/prerec.S`). Verified: clips start 9 s before the event, was 1–3 s |
 | 20 | `0x3a16c` | SD record ring buffer 1 MiB → 4 MiB, so it holds 10 s at full bit rate |
+| 21 | `0x1e23b0` | MP4 writer: a sample whose timestamp steps back gets duration 0 instead of a negative one (`asm/stts.S`, see Sound) |
 
 `bind_lo`, `req_gate` and `day_probe` live in the Tange command-handler area, which is dead code once patch 9 is in.
 The local vendor API (`http://127.0.0.1:8001/...`, used by `httpclt`, the panel and `mo.sh`) keeps working.
@@ -123,6 +124,11 @@ does not overlap a zone is dropped (`0x33a24`) unless tracking is on. A survivin
 which starts a 30 s event recording (`FUN_001d5a9e(0,2,0x1e)`). Zone count −1 means the whole frame.
 The recorder (libmyRecord) takes the first frames from a ring buffer of recent frames; stock starts at the newest
 keyframe, or the one before it for an event, so a clip used to begin only 1–4 s before the event (patches 19–20).
+Motion during the recording extends it: each event sets the countdown to 30 s again. A clip file never runs longer
+than 60 s: the next one starts with its own pre-recording, so long motion becomes several 60 s clips that overlap by
+a few seconds. The recorder closes a file when it passes its size or time limit (`0x3a437c` MB, default 100;
+`0x3a4380` s, default 600; log line "exceed limit"). At start-up `p2pcam` overwrites the time limit with the hwcfg
+key `record_time` (default 60), and the panel's clip length (`cliplen`) changes it, at boot and live.
 
 Walk test with one zone: a person moving outside the zone for minutes produced no clip, and a clip started within
 seconds of entering it, twice. Before entering, not a single event had reached `0x33a24` (its first-call flag
@@ -215,6 +221,7 @@ person threshold from `motion_level` at start-up. The panel uses `mdcfg live` an
 | `hourly` | hwcfg `only_wireless_bind` (`0x3a52c4`) + patch 17 | yes | `FUN_000370f8`: auto mode forces day for the first 10 s of every hour 04:00–16:59. `/tmp/forceday` still forces a check (at most once a minute) |
 | `person` | float `0x3a1418` | yes | stock sets 0.7 / 0.4 / 0.1 from `motion_level` 0 / 1 / 2 |
 | `recmode` | devParam `0x2c4` | 0↔1 | 2 = continuous + events, set up at start-up. Continuous segments are named `*.mp4`, event clips `*M.mp4` |
+| `cliplen` | hwcfg `record_time` → `0x3a4380` | yes | longest clip file in seconds: 60, 120 or 180 (read back live: 60 at boot, 120 after a write) |
 | `volume` | devParam `0x3bc` (×10) | yes | read on every playback |
 | `voice` | empty RAM file over `/bak/VOICE.tgz` | yes | `start.sh` unpacks it into `/tmp/VOICE` after `debug_cmd.sh`; the panel removes or re-unpacks the files live |
 | `mic` | devParam `0x3c0` (×10) | boot | index into the gain table at `0x261eb0` (`FUN_000b7cc4`, "mic Value"); 0 means hwcfg `mic_value` (8). Applied once when audio starts |
@@ -236,6 +243,13 @@ page stops reading. `p2pcam` plays sounds with the 8001 command `playaudio?file=
 when the sound has finished; the stock prompts are 8 kHz mono A-law WAV files, so the panel turns a chosen sound file
 into the same format in the browser (at most 30 s, peak-normalised) and `snd recv` checks it before it is played.
 Live talk would need the browser microphone, which browsers only allow on secure origins (HTTPS or localhost).
+
+Clips keep the same A-law audio in the MP4 (sample entry `alaw`, one 320-byte sample = 40 ms, timescale 1000).
+Browsers cannot play it, so the gallery decodes it and plays it with Web Audio next to the muted video. The stock
+MP4 writer stores each sample's duration as the difference of two arrival timestamps. When an audio timestamp steps
+back (17 of 46 clips; usually 9–10 s in, where the pre-recorded frames meet the live ones), the negative value lands
+in `stts` as about 4 294 967 s. VLC then plays no audio after that point; ffmpeg hides the problem. Patch 21 gives
+such a sample duration 0. Older clips play in VLC after `ffmpeg -i clip.mp4 -c copy -f mov clip.mov`.
 
 ## Cloud endpoints
 

@@ -33,13 +33,13 @@ Plus also adds:
   Commands are POST-only, so reloading the page or restoring a tab never re-runs a command. English and
   Turkish (EN/TR switch in the header; the gallery follows the panel's choice).
 - **Recordings gallery** on `:8090`: motion events as cards (snapshot + clip), per-day view, in-browser
-  playback, download, delete, select several events and delete them together, delete a whole day, a motion
+  playback with sound (the camera's A-law audio is decoded in the browser), download, delete, select several events and delete them together, delete a whole day, a motion
   e-mail switch for an external mailer.
 - **Motion settings** in the panel: sensitivity, tracking and up to 25 alarm zones drawn on the live
   preview. Sensitivity and tracking apply at once; zones after a reboot. Everything stays in RAM, so settings do
   not touch flash either.
 - **Camera settings** in the panel: night picture (infrared or colour), when to switch to night and back to day,
-  the hourly day check, person detection threshold, SD recording (motion events, continuous or off), time stamp
+  the hourly day check, person detection threshold, SD recording (motion events, continuous or off), clip length (1, 2 or 3 min), time stamp
   corner and a 180° turn. Kept in `clean/cam.conf`; what `p2pcam` re-reads applies at once, the rest after a
   reboot. Nothing goes to flash.
 - **Sound settings** (a section of the camera card that opens on click): speaker volume with a test sound, voice
@@ -48,7 +48,7 @@ Plus also adds:
   record). Live talk from the browser microphone needs HTTPS: browsers keep the microphone off on plain-HTTP pages.
 - **Motion snapshots** (`mo.sh`): one snapshot per motion clip, linked to it.
 - **Fixes:** RTSP socket buffer on the wrong socket, recordings skipping seconds in dim light, vendor
-  port 554 accepting non-RTSP commands from the LAN.
+  port 554 accepting non-RTSP commands from the LAN, clip audio that VLC stopped playing after about 10 s.
 - **Research:** how motion detection, zones and recording work inside `p2pcam`
   ([INTERNALS](docs/INTERNALS.md)).
 
@@ -82,8 +82,8 @@ in a row do not drop the camera to stock.
 
   | Firmware (app) | `p2pcam` sha256 | Patched md5 | Status |
   |---|---|---|---|
-  | 57.0.8.0 | `5e2dc1a15734e214…` | `172468cf2bc865fb614e6ab55f8369b1` | in daily use |
-  | 57.1.2.0 | `146e7faff2f2dfd0…` | `0f93e2034ed5376f0c342c134895d1d2` | tested on a user's camera |
+  | 57.0.8.0 | `5e2dc1a15734e214…` | `21f0e97266381e55092613c3ca01cb62` | in daily use |
+  | 57.1.2.0 | `146e7faff2f2dfd0…` | `48d1e5939216209524a89bbfddcea895` | tested on a user's camera (before patch 21) |
 - Requires the base hack's **permanent** version (`HACKTYPE=P`, `/home/minihack.sh`) for Wi-Fi without the
   cloud, telnet, FTP and the BusyBox httpd.
 - Build host: Linux or macOS with `python3` and `squashfs-tools` (`unsquashfs`, `mksquashfs`, xz).

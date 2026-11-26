@@ -35,13 +35,13 @@ Ayrıca:
   sekme komutu tekrar çalıştırmaz. İngilizce ve Türkçe (başlıktaki EN/TR anahtarı; galeri
   panelin seçimini izler).
 - **Kayıt galerisi** (`:8090`): hareket olayları kart olarak (fotoğraf + klip), gün görünümü, tarayıcıda
-  oynatma, indirme, silme, birden çok olayı seçip birlikte silme, bir günü toplu silme, harici bir mail betiği
+  sesli oynatma (kameranın A-law sesi tarayıcıda çözülür), indirme, silme, birden çok olayı seçip birlikte silme, bir günü toplu silme, harici bir mail betiği
   için hareket maili anahtarı.
 - **Hareket ayarları** panelde: hassasiyet, takip ve canlı önizleme üzerinde çizilen en çok 25 alarm
   bölgesi. Hassasiyet ve takip hemen, bölgeler yeniden başlatınca uygulanır. Her şey RAM'de kalır, ayarlar da
   flash'a dokunmaz.
 - **Kamera ayarları** panelde: gece görüntüsü (kızılötesi ya da renkli), geceye geçiş ve gündüze dönüş
-  zamanı, saat başı gündüz denemesi, kişi algılama eşiği, SD kayıt (hareket olayları, sürekli ya da kapalı),
+  zamanı, saat başı gündüz denemesi, kişi algılama eşiği, SD kayıt (hareket olayları, sürekli ya da kapalı), klip uzunluğu (1, 2 ya da 3 dk),
   saat damgasının köşesi ve 180° çevirme. `clean/cam.conf` içinde saklanır; `p2pcam`'in yeniden okuduğu
   ayarlar hemen, diğerleri yeniden başlatınca uygulanır. Flash'a hiçbir şey yazılmaz.
 - **Ses ayarları** (kamera kartında tıklayınca açılan bölüm): test sesli hoparlör düzeyi, sesli uyarıları açıp
@@ -50,7 +50,7 @@ Ayrıca:
   Tarayıcı mikrofonuyla canlı konuşma HTTPS ister: tarayıcılar düz HTTP sayfalarında mikrofonu kapalı tutar.
 - **Hareket fotoğrafları** (`mo.sh`): her hareket klibi için bir fotoğraf, klibe bağlı.
 - **Düzeltmeler:** RTSP soket arabelleğinin yanlış sokete verilmesi, loş ışıkta kayıtların saniye
-  atlaması, 554 portunun LAN'dan RTSP dışı komut kabul etmesi.
+  atlaması, 554 portunun LAN'dan RTSP dışı komut kabul etmesi, klip sesinin VLC'de yaklaşık 10. saniyede kesilmesi.
 - **Araştırma:** hareket algılama, bölgeler ve kaydın `p2pcam` içinde nasıl çalıştığı
   ([İÇ YAPI](docs/IC-YAPI.md)).
 
@@ -84,8 +84,8 @@ değiştirmek kamerayı stoğa düşürmez.
 
   | Firmware (uygulama) | `p2pcam` sha256 | Yamalı md5 | Durum |
   |---|---|---|---|
-  | 57.0.8.0 | `5e2dc1a15734e214…` | `172468cf2bc865fb614e6ab55f8369b1` | her gün kullanılıyor |
-  | 57.1.2.0 | `146e7faff2f2dfd0…` | `0f93e2034ed5376f0c342c134895d1d2` | bir kullanıcının kamerasında denendi |
+  | 57.0.8.0 | `5e2dc1a15734e214…` | `21f0e97266381e55092613c3ca01cb62` | her gün kullanılıyor |
+  | 57.1.2.0 | `146e7faff2f2dfd0…` | `48d1e5939216209524a89bbfddcea895` | bir kullanıcının kamerasında denendi (yama 21'den önce) |
 - Temel hack'in **kalıcı** sürümü gerekir (`HACKTYPE=P`, `/home/minihack.sh`): buluta gerek kalmadan
   WiFi, telnet, FTP ve BusyBox httpd ondan gelir.
 - Derleme bilgisayarı: `python3` ve `squashfs-tools` (`unsquashfs`, `mksquashfs`, xz) olan Linux ya da macOS.

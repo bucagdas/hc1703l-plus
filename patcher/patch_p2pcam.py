@@ -39,6 +39,7 @@ BUILDS={
     noprobe_flag=0x3a52c4,
     ota=[],
     prerec=0x1d6c08, rec_ch=0x427884, ring_first=0x1dac00, ring_next=0x1dac82, recbuf=0x3a16c,
+    stts=(0x1e23b0,0x14,0x10,'7b695b68ba68d31a3b617b69db6a012b03d13a697b69da601ce0'),
     prerec_old='fb6c7b6547f68403c0f242037a68e02101fb02f213441c331b68002b1bd047f68403c0f242037a68e02101fb02f213440c331b6803f00803002b0cd13b6d002b09d0fb6c9b68ba6cd31a41f28732934201d83b6d7b65'),
 '146e7faff2f2dfd0':dict(fw='57.1.2.0',
     chazhi=(0x1ad82,'c4f86c33'),
@@ -67,6 +68,7 @@ BUILDS={
     noprobe_flag=0x40157c,
     ota=[(0x379749,'http://ihome-ota-service.tange365.com/'),(0x379770,'http://ihome-ota-service.test.tange365.com/')],
     prerec=0x22458e, rec_ch=0x485104, ring_first=0x228548, ring_next=0x2285ca, recbuf=0x3c4c4,
+    stts=(0x22fdf0,0x18,0x14,'bb695b68ba68d31a7b61bb69db6a012b03d17a69bb69da601ce0'),
     prerec_old='fb6c7b6545f20413c0f248037a68e02101fb02f213441c331b68002b1bd045f20413c0f248037a68e02101fb02f213440c331b6803f00803002b0cd13b6d002b09d0fb6c9b68ba6cd31a41f28732934201d83b6d7b65'),
 }
 H=hashlib.sha256(b).hexdigest()
@@ -175,5 +177,15 @@ code(P,h(A['prerec_old']),h('fb6c7b65')+movw(3,A['rec_ch'])+movt(3,A['rec_ch'])+
      +bl(P+0x48,A['ring_next'])+h('eae77865')+bw(P+0x50,P+86)+h('00bf'),'event recording: start at the oldest keyframe of the last 10 s')
 # 20) SD record ring buffer 1 MiB -> 4 MiB (InitRecord's only argument)
 code(A['recbuf'],h('4ff48010'),h('4ff48000'),'record ring buffer 0x100000 -> 0x400000')
+# 21) MP4 writer (FUN_001e1ef2 in 57.0.8.0): a sample's duration is "this timestamp - last timestamp", written to
+#     stts unchecked. Audio timestamps sometimes step back (often where the pre-recording meets live frames), and
+#     the negative duration lands in stts as ~4294967 s: VLC then drops the audio from that point. Same 26 bytes,
+#     rewritten (see asm/stts.S): a step back gives duration 0 and keeps the last timestamp, so time never goes
+#     backwards and the following samples stay on the real clock. Locals: track pointer and duration slot.
+def ldri(t,n,i): return struct.pack('<H',0x6800|(i>>2)<<6|n<<3|t)
+def stri(t,n,i): return struct.pack('<H',0x6000|(i>>2)<<6|n<<3|t)
+S,TR,DL,OLD=A['stts']
+code(S,h(OLD),ldri(0,7,TR)+ldri(1,0,4)+ldri(2,7,8)+h('531a01da0023')+stri(1,7,8)+stri(3,7,DL)+ldri(2,0,0x2c)+h('012a01d1')
+     +stri(3,0,0xc)+h('1ce0'),'MP4 stts: a timestamp step back gives duration 0, never a negative one')
 open(dst,'wb').write(b)
 print('sha256',hashlib.sha256(b).hexdigest())

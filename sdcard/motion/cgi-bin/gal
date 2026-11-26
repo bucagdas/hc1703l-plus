@@ -244,7 +244,7 @@ dialog::backdrop{background:rgba(0,0,0,.7)}
   <div id="list"></div>
 </main>
 <dialog id="player">
-  <div class="ptop"><b id="ptitle"></b><span class="right"><a class="btn" id="pdl" href="#" data-i18n="download">Download</a><button id="pclose" type="button" data-i18n="close">Close</button></span></div>
+  <div class="ptop"><b id="ptitle"></b><span class="right"><button id="psnd" type="button" aria-pressed="true" hidden></button><a class="btn" id="pdl" href="#" data-i18n="download">Download</a><button id="pclose" type="button" data-i18n="close">Close</button></span></div>
   <div id="parea"></div>
   <div id="pnote"></div>
 </dialog>
@@ -261,7 +261,7 @@ en:{title:'Recordings',reading:'Reading…',mail:'Motion e-mail:',panel:'Camera 
  c_rmday:'Permanently delete {1} clips and {2} snapshots of {0}? This cannot be undone.',day_deleted:'{0} deleted',today_locked:'Recording is running today, today cannot be deleted',
  downloading:'Downloading the clip ({0})…',preparing:'Preparing…',no_video:'the clip has no video track',convert:'could not convert',
  cant_play:'This browser could not play the clip (HEVC/H.265). Use Safari or Download and open it in VLC.',play_err:'Could not play: {0}. Download it and open it in VLC.',
- p_note:'{0}{1}audio not played (video only)',sec:'s',
+ p_note:'{0}{1}{2}',a_snd:'sound 8 kHz',a_none:'no sound in this clip',a_nosup:'this browser cannot play the sound',snd_on:'Sound: on',snd_off:'Sound: off',sec:'s',
  sel_start:'Select',sel_cancel:'Cancel',sel_del:'Delete selected',sel_all:'Select all',sel_none:'Clear selection',sel_n:'{0} selected',
  c_bulk:'Permanently delete {0} events? Their clips and snapshots will be removed. This cannot be undone.',bulk_prog:'Deleting {0} / {1}…',bulk_done:'{0} events deleted',
  ERR_post_only:'only from the buttons',ERR_invalid:'invalid request',ERR_sd_write:'cannot write to the SD card',ERR_today:'today cannot be deleted',
@@ -276,7 +276,7 @@ tr:{title:'Kayıtlar',reading:'Okunuyor…',mail:'Hareket maili:',panel:'Kamera 
  c_rmday:'{0} günündeki {1} video ve {2} fotoğraf kalıcı olarak silinsin mi? Bu geri alınamaz.',day_deleted:'{0} silindi',today_locked:'Bugünün kaydı sürüyor, silinemez',
  downloading:'Video indiriliyor ({0})…',preparing:'Hazırlanıyor…',no_video:'videoda görüntü izi yok',convert:'dönüştürülemedi',
  cant_play:'Bu tarayıcı videoyu oynatamadı (HEVC/H.265). Safari kullanın ya da İndir ile VLC\'de açın.',play_err:'Oynatılamadı: {0}. İndir ile VLC\'de açabilirsiniz.',
- p_note:'{0}{1}ses çalınmaz (yalnız görüntü)',sec:'sn',
+ p_note:'{0}{1}{2}',a_snd:'ses 8 kHz',a_none:'bu klipte ses yok',a_nosup:'bu tarayıcı sesi çalamıyor',snd_on:'Ses: açık',snd_off:'Ses: kapalı',sec:'sn',
  sel_start:'Seç',sel_cancel:'Vazgeç',sel_del:'Seçilenleri sil',sel_all:'Tümünü seç',sel_none:'Seçimi temizle',sel_n:'{0} seçili',
  c_bulk:'{0} olay kalıcı olarak silinsin mi? Videoları ve fotoğrafları kaldırılır. Bu geri alınamaz.',bulk_prog:'Siliniyor {0} / {1}…',bulk_done:'{0} olay silindi',
  ERR_post_only:'yalnız düğmelerle',ERR_invalid:'geçersiz istek',ERR_sd_write:'SD karta yazılamadı',ERR_today:'bugün silinemez',
@@ -307,6 +307,7 @@ function applyLang(){
   document.querySelectorAll('[data-i18n]').forEach(function(e){e.textContent=t(e.dataset.i18n)});
   document.querySelectorAll('[data-lang]').forEach(function(b){b.classList.toggle('on',b.dataset.lang===lang)});
   panelLink();
+  if(audio)sndBtn();
   $('#heading').textContent=sel?dayName(sel):t('latest');
   if(lastData)render(lastData);
 }
@@ -446,7 +447,40 @@ $('#rmday').onclick=function(){
 // Player: the camera's MP4 does not open directly in Safari; mp4box.js remuxes it to fragmented MP4 in the browser.
 function dlUrl(o){return 'gal?dl=1&d='+o.g+'&h='+o.h+'&f='+o.f}
 var dlg=$('#player'),area=$('#parea'),url=null,abort=null;
-function close(){if(abort)abort.abort();abort=null;var v=area.querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}area.textContent='';if(url){URL.revokeObjectURL(url);url=null}if(dlg.open)dlg.close()}
+// Sound. Browsers cannot play the camera's A-law audio, so it is decoded here and played with Web Audio next to the
+// (muted) video, following play, pause, seek and speed. Samples are joined in order, 40 ms each: older clips can
+// carry a broken duration table (a timestamp step back stored as ~49 days), and this ignores it.
+var audio=null,sndOn=true,ALAW=null;
+try{sndOn=localStorage.getItem('hc_snd')!=='0'}catch(e){}
+function alawTable(){var t=new Float32Array(256);for(var i=0;i<256;i++){var a=i^0x55,v=(a&15)<<4,g=(a&0x70)>>4;if(g===0)v+=8;else{v+=0x108;if(g>1)v<<=g-1}t[i]=((a&0x80)?v:-v)/32768}return t}
+function sndBtn(){var b=$('#psnd');b.textContent=t(sndOn?'snd_on':'snd_off');b.setAttribute('aria-pressed',sndOn?'true':'false')}
+function audioStop(){if(audio&&audio.src){try{audio.src.stop()}catch(e){}audio.src.disconnect();audio.src=null}}
+function audioSync(v){
+  if(!audio)return;audioStop();
+  if(!sndOn||v.paused||v.ended||v.seeking)return;
+  var off=v.currentTime-audio.t0;if(off>=audio.buf.duration)return;
+  if(audio.ctx.state==='suspended')audio.ctx.resume();
+  var s=audio.ctx.createBufferSource(),now=audio.ctx.currentTime;
+  s.buffer=audio.buf;s.playbackRate.value=v.playbackRate;s.connect(audio.ctx.destination);
+  if(off<0)s.start(now-off/v.playbackRate,0);else s.start(now,off);
+  audio.src=s;audio.at=now;audio.off=off;audio.rate=v.playbackRate;
+}
+function audioDrift(v){if(!audio||!audio.src||v.paused)return;var got=audio.off+(audio.ctx.currentTime-audio.at)*audio.rate;if(Math.abs(v.currentTime-audio.t0-got)>0.15)audioSync(v)}
+function audioClose(){audioStop();if(audio){clearInterval(audio.timer);audio.ctx.close().catch(function(){});audio=null}$('#psnd').hidden=true}
+function audioOpen(ctx,samples,v){
+  if(!ALAW)ALAW=alawTable();
+  var n=0,i,j,k=0;for(i=0;i<samples.length;i++)n+=samples[i].data.length;
+  var buf=ctx.createBuffer(1,n,8000),ch=buf.getChannelData(0);
+  for(i=0;i<samples.length;i++){var d=samples[i].data;for(j=0;j<d.length;j++)ch[k++]=ALAW[d[j]]}
+  audio={ctx:ctx,buf:buf,t0:samples[0].dts/samples[0].timescale,src:null};
+  ['playing','ratechange','seeked'].forEach(function(e){v.addEventListener(e,function(){audioSync(v)})});
+  ['pause','seeking','waiting','ended','emptied'].forEach(function(e){v.addEventListener(e,audioStop)});
+  audio.timer=setInterval(function(){audioDrift(v)},1000);
+  sndBtn();$('#psnd').hidden=false;
+  if(!v.paused)audioSync(v);
+}
+$('#psnd').onclick=function(){sndOn=!sndOn;try{localStorage.setItem('hc_snd',sndOn?'1':'0')}catch(e){}sndBtn();var v=area.querySelector('video');if(v)audioSync(v)};
+function close(){audioClose();if(abort)abort.abort();abort=null;var v=area.querySelector('video');if(v){v.pause();v.removeAttribute('src');v.load()}area.textContent='';if(url){URL.revokeObjectURL(url);url=null}if(dlg.open)dlg.close()}
 $('#pclose').onclick=close;
 dlg.addEventListener('cancel',function(e){e.preventDefault();close()});
 dlg.addEventListener('click',function(e){if(e.target===dlg)close()});
@@ -460,15 +494,20 @@ function play(o){
   openDlg(dayName(o.g,true)+' · '+hms(o.f.slice(9,15))+' · '+mb(o.bytes),dlUrl(o));
   area.textContent=t('downloading',mb(o.bytes));
   var ac=new AbortController();abort=ac;
+  var actx=null;try{actx=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}
   Promise.all([mp4box(),fetch(dlUrl(o),{signal:ac.signal}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.arrayBuffer()})]).then(function(x){
     if(abort!==ac)return;
     area.textContent=t('preparing');
-    var ab=x[1],m=MP4Box.createFile(),parts=[],vid=null,info=null;
+    var ab=x[1],m=MP4Box.createFile(),parts=[],vid=null,aid=null,asamp=[],info=null;
     m.onError=function(e){throw new Error('mp4box: '+e)};
     m.onReady=function(inf){info=inf;for(var i=0;i<inf.tracks.length;i++){var tr=inf.tracks[i];if(tr.video||tr.type==='video'){vid=tr.id;break}}
+      // the A-law track: mp4box lists it as "metadata", so it is found by its codec
+      for(i=0;i<inf.tracks.length;i++){var at=inf.tracks[i];if(/^alaw/.test(at.codec)){aid=at.id;break}}
       if(vid===null)return;m.setSegmentOptions(vid,null,{nbSamples:1000000});
+      if(aid!==null)m.setExtractionOptions(aid,null,{nbSamples:1000000});
       m.initializeSegmentation().forEach(function(s){if(s.id===vid)parts.push(s.buffer)});m.start()};
     m.onSegment=function(id,u,buf){if(id===vid)parts.push(buf)};
+    m.onSamples=function(id,u,s){if(id===aid)asamp=asamp.concat(s)};
     ab.fileStart=0;m.appendBuffer(ab);m.flush();
     if(vid===null)throw new Error(t('no_video'));
     if(parts.length<2)throw new Error(t('convert'));
@@ -476,9 +515,11 @@ function play(o){
     var v=document.createElement('video');v.controls=true;v.playsInline=true;v.autoplay=true;v.muted=true;v.src=url;
     v.onerror=function(){area.textContent=t('cant_play')};
     area.textContent='';area.appendChild(v);
+    var snd=!asamp.length?'a_none':!actx?'a_nosup':'a_snd';
+    if(snd==='a_snd')audioOpen(actx,asamp,v);else if(actx)actx.close().catch(function(){});
     var vt=info.tracks.filter(function(tr){return tr.id===vid})[0];
-    $('#pnote').textContent=t('p_note',(vt&&vt.video?vt.video.width+'×'+vt.video.height+' · ':''),(info.duration&&info.timescale?Math.round(info.duration/info.timescale)+' '+t('sec')+' · ':''));
-  }).catch(function(e){if(e.name==='AbortError')return;area.textContent=t('play_err',e.message)});
+    $('#pnote').textContent=t('p_note',(vt&&vt.video?vt.video.width+'×'+vt.video.height+' · ':''),(info.duration&&info.timescale?Math.round(info.duration/info.timescale)+' '+t('sec')+' · ':''),t(snd));
+  }).catch(function(e){if(actx&&!audio)actx.close().catch(function(){});if(e.name==='AbortError')return;area.textContent=t('play_err',e.message)});
 }
 applyLang();load();
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&!dlg.open)load()});

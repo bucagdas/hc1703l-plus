@@ -94,6 +94,7 @@ V=$(kv night); case "$V" in [1-9]*) case "$V" in *[!0-9]*) ;; *) H="${H}agcnight
 V=$(kv day); case "$V" in [1-9]*) case "$V" in *[!0-9]*) ;; *) H="${H}agcday_value = $V\n" ;; esac ;; esac
 [ "$(kv hourly)" = 0 ] && H="${H}only_wireless_bind = 1\n"
 V=$(kv osd); case "$V" in -1|0|1|2|3) H="${H}osdtime_pos = $V\n" ;; esac
+V=$(kv cliplen); case "$V" in 60|120|180) H="${H}record_time = $V\n" ;; esac
 if [ -n "$H" ]; then
   if cp /bak/hwcfg.ini /tmp/hwcfg.plus && printf "\n$H" >> /tmp/hwcfg.plus && mount --bind /tmp/hwcfg.plus /bak/hwcfg.ini; then
     say "hwcfg bound"

@@ -26,6 +26,8 @@
  *   mic=1..10                 B   microphone gain (index into p2pcam's gain table, read when audio starts)
  *   nightcolor=0|1|2          B   night: IR black and white, colour + white light on motion, colour
  *   rotate=0|1                B   1 = picture turned 180 degrees
+ *   cliplen=60..600           L   longest clip file in seconds; longer motion continues in a new file
+ *                                 (boot: hwcfg record_time, see debug_cmd.sh)
  *
  * Build: zig cc -target arm-linux-musleabihf -mcpu=cortex_a7 -Os -static -s -o mdcfg mdcfg.c
  */
@@ -68,18 +70,21 @@
  *   osdpos     time stamp corner in use: -1 off, 0..3
  *   voice_vol  hwcfg voice_volume, used when devParam 0x3bc is 0
  *   mic_value  hwcfg mic_value, used when devParam 0x3c0 is 0
- *   probe_at   patch 17 call site, and probe_bl its patched bytes */
+ *   probe_at   patch 17 call site, and probe_bl its patched bytes
+ *   cliplen    the SD recorder's time limit per file in seconds (libmyRecord, default 600). At start-up p2pcam sets
+ *              it from hwcfg record_time (default 60) and the recorder compares against it while it writes. */
 struct build {
     const char *fw;
     uint32_t sig, devptr, thresh, autoreboot, reboot_at, agc_night, agc_day, noprobe, person, osdpos, voice_vol, mic_value,
              probe_at;
     uint8_t probe_bl[4];
+    uint32_t cliplen;
 };
 static const struct build BUILDS[] = {
     { "57.0.8.0", 0x22a484, 0x39ddc0, 0x3f1b0c, 0x3a4bf8, 0x3a55a8, 0x3a4c54, 0x3a4c5c, 0x3a52c4, 0x3a1418, 0x39ff78,
-      0x3a4c40, 0x3a4cac, 0x37156, { 0xdc, 0xf0, 0xd3, 0xfd } },
+      0x3a4c40, 0x3a4cac, 0x37156, { 0xdc, 0xf0, 0xd3, 0xfd }, 0x3a4380 },
     { "57.1.2.0", 0x278860, 0x3f9e58, 0x44e494, 0x400eb0, 0x4018f0, 0x400f0c, 0x400f14, 0x40157c, 0x3fd4f0, 0x3fc050,
-      0x400ef8, 0x400f64, 0x39306, { 0x30, 0xf1, 0xbd, 0xfb } },
+      0x400ef8, 0x400f64, 0x39306, { 0x30, 0xf1, 0xbd, 0xfb }, 0x400608 },
 };
 static const struct build *K;   /* the build open_mem() found */
 
@@ -241,7 +246,7 @@ static int probe_patched(int fd)
 }
 
 /* What p2pcam runs with now. Fails if any value looks wrong for the build. */
-struct now { int32_t thresh, track, night, day, noprobe, recmode, volume, voicevol, mic, micvalue, nightcolor, osd; float person; uint8_t flip; };
+struct now { int32_t thresh, track, night, day, noprobe, recmode, volume, voicevol, mic, micvalue, nightcolor, osd, cliplen; float person; uint8_t flip; };
 
 static int read_now(int fd, uint32_t dev, struct now *n)
 {
@@ -250,12 +255,13 @@ static int read_now(int fd, uint32_t dev, struct now *n)
         rd32m(fd, K->noprobe, &n->noprobe) || rd32m(fd, dev + OFF_RECMODE, &n->recmode) ||
         rd32m(fd, dev + OFF_VOLUME, &n->volume) || rd32m(fd, K->voice_vol, &n->voicevol) ||
         rd32m(fd, dev + OFF_MIC, &n->mic) || rd32m(fd, K->mic_value, &n->micvalue) ||
-        rd32m(fd, dev + OFF_NIGHTCOLOR, &n->nightcolor) || rd32m(fd, K->osdpos, &n->osd) ||
+        rd32m(fd, dev + OFF_NIGHTCOLOR, &n->nightcolor) || rd32m(fd, K->osdpos, &n->osd) || rd32m(fd, K->cliplen, &n->cliplen) ||
         pread(fd, &n->person, 4, K->person) != 4 || pread(fd, &n->flip, 1, dev + OFF_FLIP) != 1)
         return -1;
     if (n->night >= 0 || n->night < -100000 || n->day <= 0 || n->day > 1000000 || (uint32_t)n->noprobe > 1 ||
         (uint32_t)n->recmode > 3 || (uint32_t)n->volume > 100 || (uint32_t)n->mic > 100 || (uint32_t)n->nightcolor > 2 ||
-        !(n->person >= 0.0f && n->person <= 1.0f) || n->osd < -1 || n->osd > 3 || n->flip > 3)
+        !(n->person >= 0.0f && n->person <= 1.0f) || n->osd < -1 || n->osd > 3 || n->flip > 3 ||
+        n->cliplen < 1 || n->cliplen > 86400)
         return -1;
     return 0;
 }
@@ -272,10 +278,11 @@ static int state(int pid)
     close(fd);
     if (!ok) { fprintf(stderr, "mdcfg: unexpected values\n"); return 1; }
     printf("sensitivity=%d\ntracking=%d\nperson=%d\nnight=%d\nday=%d\nhourly=%d\nhourly_switch=%d\n"
-           "recmode=%d\nvolume=%d\nmic=%d\nnightcolor=%d\nrotate=%d\nosd=%d\n",
+           "recmode=%d\nvolume=%d\nmic=%d\nnightcolor=%d\nrotate=%d\nosd=%d\ncliplen=%d\n",
            sens_of(n.thresh), n.track ? 1 : 0, (int)(n.person * 100.0f + 0.5f), -n.night, n.day,
            patched && n.noprobe ? 0 : 1, patched, n.recmode == 3 ? 2 : n.recmode,
-           n.volume ? n.volume / 10 : n.voicevol, n.mic ? n.mic / 10 : n.micvalue, n.nightcolor, n.flip == 3, n.osd);
+           n.volume ? n.volume / 10 : n.voicevol, n.mic ? n.mic / 10 : n.micvalue, n.nightcolor, n.flip == 3, n.osd,
+           n.cliplen);
     return 0;
 }
 
@@ -287,7 +294,8 @@ static int live(int pid, const char *conf)
     static const int thresh[] = { 15, 4, 1 };
     static const float pmap[] = { 0.7f, 0.4f, 0.1f };
     char line[256];
-    int sens = -1, track = -1, person = -1, night = -1, day = -1, hourly = -1, recmode = -1, volume = -1, any = 0;
+    int sens = -1, track = -1, person = -1, night = -1, day = -1, hourly = -1, recmode = -1, volume = -1, cliplen = -1,
+        any = 0;
     FILE *f = fopen(conf, "r");
     if (!f) { fprintf(stderr, "mdcfg: no conf\n"); return 1; }
     while (fgets(line, sizeof line, f)) {
@@ -304,13 +312,14 @@ static int live(int pid, const char *conf)
         else if (!strcmp(line, "hourly")) hourly = x ? 1 : 0;
         else if (!strcmp(line, "recmode")) recmode = x;
         else if (!strcmp(line, "volume")) volume = x;
+        else if (!strcmp(line, "cliplen")) cliplen = x;
         else continue;
         any = 1;
     }
     fclose(f);
     if (!any || sens > 2 || (person != -1 && person != 0 && (person < 10 || person > 90)) ||
         (night != -1 && (night < 50 || night > 2000)) || (day != -1 && (day < 500 || day > 20000)) ||
-        recmode > 2 || (volume != -1 && (volume < 1 || volume > 10))) {
+        recmode > 2 || (volume != -1 && (volume < 1 || volume > 10)) || (cliplen != -1 && (cliplen < 60 || cliplen > 600))) {
         fprintf(stderr, "mdcfg: bad conf\n");
         return 1;
     }
@@ -334,6 +343,7 @@ static int live(int pid, const char *conf)
     }
     if (recmode >= 0 && recmode < 2 && n.recmode < 2) bad |= mem_put(fd, dev + OFF_RECMODE, recmode);
     if (volume > 0) bad |= mem_put(fd, dev + OFF_VOLUME, volume * 10);
+    if (cliplen > 0) bad |= mem_put(fd, K->cliplen, cliplen);
     close(fd);
     if (bad) { fprintf(stderr, "mdcfg: write failed\n"); return 1; }
     return 0;
