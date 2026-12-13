@@ -40,6 +40,7 @@ BUILDS={
     ota=[],
     prerec=0x1d6c08, rec_ch=0x427884, ring_first=0x1dac00, ring_next=0x1dac82, recbuf=0x3a16c,
     stts=(0x1e23b0,0x14,0x10,'7b695b68ba68d31a3b617b69db6a012b03d13a697b69da601ce0'),
+    tail=[0x332ea,0x33374,0x333fc,0x3346c,0x33506,0x335d2,0x3366a,0x3374a,0x337fc,0x33884],
     prerec_old='fb6c7b6547f68403c0f242037a68e02101fb02f213441c331b68002b1bd047f68403c0f242037a68e02101fb02f213440c331b6803f00803002b0cd13b6d002b09d0fb6c9b68ba6cd31a41f28732934201d83b6d7b65'),
 '146e7faff2f2dfd0':dict(fw='57.1.2.0',
     chazhi=(0x1ad82,'c4f86c33'),
@@ -69,6 +70,8 @@ BUILDS={
     ota=[(0x379749,'http://ihome-ota-service.tange365.com/'),(0x379770,'http://ihome-ota-service.test.tange365.com/')],
     prerec=0x22458e, rec_ch=0x485104, ring_first=0x228548, ring_next=0x2285ca, recbuf=0x3c4c4,
     stts=(0x22fdf0,0x18,0x14,'bb695b68ba68d31a7b61bb69db6a012b03d17a69bb69da601ce0'),
+    tail=[0x34aca,0x34b6e,0x34bf2,0x34c58,0x34ce0,0x34d68,0x34df0,0x34e6c,0x34eb8,0x34f82,0x3509a,0x35132,0x3528e,
+          0x35340,0x353c8],
     prerec_old='fb6c7b6545f20413c0f248037a68e02101fb02f213441c331b68002b1bd045f20413c0f248037a68e02101fb02f213440c331b6803f00803002b0cd13b6d002b09d0fb6c9b68ba6cd31a41f28732934201d83b6d7b65'),
 }
 H=hashlib.sha256(b).hexdigest()
@@ -187,5 +190,11 @@ def stri(t,n,i): return struct.pack('<H',0x6000|(i>>2)<<6|n<<3|t)
 S,TR,DL,OLD=A['stts']
 code(S,h(OLD),ldri(0,7,TR)+ldri(1,0,4)+ldri(2,7,8)+h('531a01da0023')+stri(1,7,8)+stri(3,7,DL)+ldri(2,0,0x2c)+h('012a01d1')
      +stri(3,0,0xc)+h('1ce0'),'MP4 stts: a timestamp step back gives duration 0, never a negative one')
+# 22) Event recording tail. Every motion/person/pet event restarts the recorder's countdown with a fixed 30 s
+#     (FUN_001d5a9e(0,type,30) in 57.0.8.0, ten call sites; fifteen in 57.1.2.0). With 0 the recorder takes the
+#     tail from its own setting (hwcfg record_alimit, default 60), which mdcfg can also change live. A slow or far
+#     subject often gives no event for 40-70 s, and 30 s cut such clips short.
+for a in A['tail']:
+    code(a,h('1e22'),h('0022'),'event tail: movs r2,#30 -> movs r2,#0 (use record_alimit)')
 open(dst,'wb').write(b)
 print('sha256',hashlib.sha256(b).hexdigest())

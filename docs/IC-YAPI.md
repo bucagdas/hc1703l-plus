@@ -52,6 +52,7 @@ Plus, 1. adımda `/bak/p2pcam.sqfs` ve `/bak/sensor.sh` üzerine RAM kopyaları 
 | 19 | `0x1d6c08` | olay kaydı en yeni anahtar kare yerine, en yeni kareden en çok 10 sn eski olan en eski anahtar kareden başlar (`asm/prerec.S`). Doğrulandı: klipler olaydan 9 sn önce başlıyor, önceden 1–3 sn |
 | 20 | `0x3a16c` | SD kayıt halka tamponu 1 MiB → 4 MiB, tam bit hızında 10 sn sığsın diye |
 | 21 | `0x1e23b0` | MP4 yazıcısı: zaman damgası geriye giden örneğin süresi eksi yerine 0 olur (`asm/stts.S`, bkz. Ses) |
+| 22 | `0x332ea` … `0x33884` (10 yer) | her hareket/kişi/evcil hayvan olayı sabit 30 sn yerine 0 verir; kaydedici son olaydan sonraki süreyi hwcfg `record_alimit`'ten alır (`0x3a4378`, varsayılan 60). Panel anahtarı `tail` |
 
 `bind_lo`, `req_gate` ve `day_probe`, 9. yamadan sonra ölü kod olan Tange komut işleyicisi alanında durur. Yerel
 üretici API'si (`http://127.0.0.1:8001/...`; `httpclt`, panel ve `mo.sh` kullanır) çalışmaya devam eder.
@@ -119,10 +120,14 @@ açılışta `/bak`'a taşır; bu bir flash yazımıdır, Plus bind mount ile bu
 
 Klip nasıl başlar: olay iş parçacığı (`0x340e4`) hareket olaylarını alır. `support_mdzone` açıkken bölgeyle
 kesişmeyen olay atılır (`0x33a24`), takip açıksa bu denetim atlanır. Geçen olay `FUN_00033218(1)`'i çağırır, o da
-30 sn'lik olay kaydını başlatır (`FUN_001d5a9e(0,2,0x1e)`). Bölge sayısı −1 bütün kare demektir.
+olay kaydını başlatır (`FUN_001d5a9e(0,2,0x1e)`: stokta 30 sn, aşağıya bakın). Bölge sayısı −1 bütün kare demektir.
 Kaydedici (libmyRecord) ilk kareleri son karelerin tutulduğu bir halka tampondan alır. Stok sürüm en yeni anahtar
 kareden, olayda bir öncekinden başlar; bu yüzden klip olaydan yalnız 1–4 sn önce başlıyordu (yama 19–20).
-Kayıt sırasında hareket sürerse kayıt uzar: her olay geri sayımı yeniden 30 sn'ye kurar. Bir klip dosyası 60 sn'yi
+Kayıt sırasında hareket sürerse kayıt uzar: her olay geri sayımı yeniden 30 sn'ye kurar. Üçüncü argüman 0 olursa
+kaydedici bunun yerine `0x3a4378`'i (hwcfg `record_alimit`, varsayılan 60) kullanır. Yama 22 on çağrı yerinin hepsinde
+0 verir; paneldeki `tail` (30, 60 ya da 90 sn) bu değeri açılışta ve canlı kurar. Neden gerektiğini bir yürüyüş testi
+gösterdi: odanın arka ucunda yavaş hareket eden kişi yaklaşık 70 sn hiç hareket olayı üretmedi ve 30 sn ile klip, kişi
+hâlâ görüntüdeyken bitti. Bir klip dosyası 60 sn'yi
 geçmez: sonraki dosya kendi ön kaydıyla başlar. Bu yüzden uzun bir hareket, birkaç saniye örtüşen 60 sn'lik klipler
 halinde kaydedilir. Kaydedici bir dosyayı boyut ya da süre sınırını geçince kapatır (`0x3a437c` MB, varsayılan 100;
 `0x3a4380` sn, varsayılan 600; günlük satırı "exceed limit"). `p2pcam` açılışta süre sınırının üzerine hwcfg anahtarı
@@ -224,6 +229,7 @@ kullanır.
 | `person` | float `0x3a1418` | evet | stok, `motion_level` 0 / 1 / 2 için 0,7 / 0,4 / 0,1 kullanır |
 | `recmode` | devParam `0x2c4` | 0↔1 | 2 = sürekli + olay, açılışta kurulur. Sürekli kayıt parçaları `*.mp4`, olay klipleri `*M.mp4` adını alır |
 | `cliplen` | hwcfg `record_time` → `0x3a4380` | evet | en uzun klip dosyası, saniye: 60, 120 ya da 180 (canlı okundu: açılışta 60, yazınca 120) |
+| `tail` | hwcfg `record_alimit` → `0x3a4378` + yama 22 | evet | son olaydan sonra kaydedilen saniye: 30, 60 ya da 90 (canlı okundu: açılışta 60, yazınca 90) |
 | `volume` | devParam `0x3bc` (×10) | evet | her çalmada okunur |
 | `voice` | `/bak/VOICE.tgz` üzerine boş bir RAM dosyası | evet | `start.sh`, `debug_cmd.sh`'den sonra onu `/tmp/VOICE` içine açar; panel dosyaları canlı siler ya da yeniden açar |
 | `mic` | devParam `0x3c0` (×10) | açılış | `0x261eb0`'daki kazanç tablosunun sırası (`FUN_000b7cc4`, "mic Value"); 0 ise hwcfg `mic_value` (8). Ses başlarken bir kez uygulanır |

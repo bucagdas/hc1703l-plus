@@ -39,7 +39,7 @@ Plus also adds:
   preview. Sensitivity and tracking apply at once; zones after a reboot. Everything stays in RAM, so settings do
   not touch flash either.
 - **Camera settings** in the panel: night picture (infrared or colour), when to switch to night and back to day,
-  the hourly day check, person detection threshold, SD recording (motion events, continuous or off), clip length (1, 2 or 3 min), time stamp
+  the hourly day check, person detection threshold, SD recording (motion events, continuous or off), clip length (1, 2 or 3 min), how long recording goes on after motion (30, 60 or 90 s), time stamp
   corner and a 180° turn. Kept in `clean/cam.conf`; what `p2pcam` re-reads applies at once, the rest after a
   reboot. Nothing goes to flash.
 - **Sound settings** (a section of the camera card that opens on click): speaker volume with a test sound, voice
@@ -48,7 +48,8 @@ Plus also adds:
   record). Live talk from the browser microphone needs HTTPS: browsers keep the microphone off on plain-HTTP pages.
 - **Motion snapshots** (`mo.sh`): one snapshot per motion clip, linked to it.
 - **Fixes:** RTSP socket buffer on the wrong socket, recordings skipping seconds in dim light, vendor
-  port 554 accepting non-RTSP commands from the LAN, clip audio that VLC stopped playing after about 10 s.
+  port 554 accepting non-RTSP commands from the LAN, clip audio that VLC stopped playing after about 10 s, recordings that stopped 30 s after the last
+  motion event even while someone was still moving slowly in the room.
 - **Research:** how motion detection, zones and recording work inside `p2pcam`
   ([INTERNALS](docs/INTERNALS.md)).
 
@@ -82,8 +83,8 @@ in a row do not drop the camera to stock.
 
   | Firmware (app) | `p2pcam` sha256 | Patched md5 | Status |
   |---|---|---|---|
-  | 57.0.8.0 | `5e2dc1a15734e214…` | `21f0e97266381e55092613c3ca01cb62` | in daily use |
-  | 57.1.2.0 | `146e7faff2f2dfd0…` | `48d1e5939216209524a89bbfddcea895` | tested on a user's camera (before patch 21) |
+  | 57.0.8.0 | `5e2dc1a15734e214…` | `ab6c00eeebc6d2e120e669ff14f49c04` | in daily use |
+  | 57.1.2.0 | `146e7faff2f2dfd0…` | `07fead7ebb5207fb1734f3e10c71a886` | tested on a user's camera (before patch 21) |
 - Requires the base hack's **permanent** version (`HACKTYPE=P`, `/home/minihack.sh`) for Wi-Fi without the
   cloud, telnet, FTP and the BusyBox httpd.
 - Build host: Linux or macOS with `python3` and `squashfs-tools` (`unsquashfs`, `mksquashfs`, xz).

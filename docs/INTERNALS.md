@@ -53,6 +53,7 @@ Plus binds RAM copies over `/bak/p2pcam.sqfs` and `/bak/sensor.sh` from step 1, 
 | 19 | `0x1d6c08` | event recordings start at the oldest keyframe at most 10 s before the newest frame, instead of the newest keyframe (`asm/prerec.S`). Verified: clips start 9 s before the event, was 1–3 s |
 | 20 | `0x3a16c` | SD record ring buffer 1 MiB → 4 MiB, so it holds 10 s at full bit rate |
 | 21 | `0x1e23b0` | MP4 writer: a sample whose timestamp steps back gets duration 0 instead of a negative one (`asm/stts.S`, see Sound) |
+| 22 | `0x332ea` … `0x33884` (10 sites) | every motion/person/pet event passes 0 instead of a fixed 30 s, so the recorder takes the time after the last event from hwcfg `record_alimit` (`0x3a4378`, default 60). Panel key `tail` |
 
 `bind_lo`, `req_gate` and `day_probe` live in the Tange command-handler area, which is dead code once patch 9 is in.
 The local vendor API (`http://127.0.0.1:8001/...`, used by `httpclt`, the panel and `mo.sh`) keeps working.
@@ -121,10 +122,14 @@ boot, which is a flash write; Plus avoids that with a bind mount.
 
 How a clip starts: the event thread (`0x340e4`) receives motion events; with `support_mdzone` on, an event that
 does not overlap a zone is dropped (`0x33a24`) unless tracking is on. A surviving event calls `FUN_00033218(1)`,
-which starts a 30 s event recording (`FUN_001d5a9e(0,2,0x1e)`). Zone count −1 means the whole frame.
+which starts an event recording (`FUN_001d5a9e(0,2,0x1e)`: 30 s in stock, see below). Zone count −1 means the whole frame.
 The recorder (libmyRecord) takes the first frames from a ring buffer of recent frames; stock starts at the newest
 keyframe, or the one before it for an event, so a clip used to begin only 1–4 s before the event (patches 19–20).
-Motion during the recording extends it: each event sets the countdown to 30 s again. A clip file never runs longer
+Motion during the recording extends it: each event sets the countdown to 30 s again. When the third argument is 0,
+the recorder uses `0x3a4378` (hwcfg `record_alimit`, default 60) instead; patch 22 passes 0 at all ten call sites,
+and the panel's `tail` (30, 60 or 90 s) sets it at boot and live. A walk test showed why it matters: a person moving
+slowly at the far end of the room gave no motion event for about 70 s, and with 30 s the clip ended while they were
+still in the picture. A clip file never runs longer
 than 60 s: the next one starts with its own pre-recording, so long motion becomes several 60 s clips that overlap by
 a few seconds. The recorder closes a file when it passes its size or time limit (`0x3a437c` MB, default 100;
 `0x3a4380` s, default 600; log line "exceed limit"). At start-up `p2pcam` overwrites the time limit with the hwcfg
@@ -222,6 +227,7 @@ person threshold from `motion_level` at start-up. The panel uses `mdcfg live` an
 | `person` | float `0x3a1418` | yes | stock sets 0.7 / 0.4 / 0.1 from `motion_level` 0 / 1 / 2 |
 | `recmode` | devParam `0x2c4` | 0↔1 | 2 = continuous + events, set up at start-up. Continuous segments are named `*.mp4`, event clips `*M.mp4` |
 | `cliplen` | hwcfg `record_time` → `0x3a4380` | yes | longest clip file in seconds: 60, 120 or 180 (read back live: 60 at boot, 120 after a write) |
+| `tail` | hwcfg `record_alimit` → `0x3a4378` + patch 22 | yes | seconds recorded after the last event: 30, 60 or 90 (read back live: 60 at boot, 90 after a write) |
 | `volume` | devParam `0x3bc` (×10) | yes | read on every playback |
 | `voice` | empty RAM file over `/bak/VOICE.tgz` | yes | `start.sh` unpacks it into `/tmp/VOICE` after `debug_cmd.sh`; the panel removes or re-unpacks the files live |
 | `mic` | devParam `0x3c0` (×10) | boot | index into the gain table at `0x261eb0` (`FUN_000b7cc4`, "mic Value"); 0 means hwcfg `mic_value` (8). Applied once when audio starts |

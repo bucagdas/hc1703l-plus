@@ -41,7 +41,7 @@ Ayrıca:
   bölgesi. Hassasiyet ve takip hemen, bölgeler yeniden başlatınca uygulanır. Her şey RAM'de kalır, ayarlar da
   flash'a dokunmaz.
 - **Kamera ayarları** panelde: gece görüntüsü (kızılötesi ya da renkli), geceye geçiş ve gündüze dönüş
-  zamanı, saat başı gündüz denemesi, kişi algılama eşiği, SD kayıt (hareket olayları, sürekli ya da kapalı), klip uzunluğu (1, 2 ya da 3 dk),
+  zamanı, saat başı gündüz denemesi, kişi algılama eşiği, SD kayıt (hareket olayları, sürekli ya da kapalı), klip uzunluğu (1, 2 ya da 3 dk), hareket bitince kaydın süresi (30, 60 ya da 90 sn),
   saat damgasının köşesi ve 180° çevirme. `clean/cam.conf` içinde saklanır; `p2pcam`'in yeniden okuduğu
   ayarlar hemen, diğerleri yeniden başlatınca uygulanır. Flash'a hiçbir şey yazılmaz.
 - **Ses ayarları** (kamera kartında tıklayınca açılan bölüm): test sesli hoparlör düzeyi, sesli uyarıları açıp
@@ -50,7 +50,8 @@ Ayrıca:
   Tarayıcı mikrofonuyla canlı konuşma HTTPS ister: tarayıcılar düz HTTP sayfalarında mikrofonu kapalı tutar.
 - **Hareket fotoğrafları** (`mo.sh`): her hareket klibi için bir fotoğraf, klibe bağlı.
 - **Düzeltmeler:** RTSP soket arabelleğinin yanlış sokete verilmesi, loş ışıkta kayıtların saniye
-  atlaması, 554 portunun LAN'dan RTSP dışı komut kabul etmesi, klip sesinin VLC'de yaklaşık 10. saniyede kesilmesi.
+  atlaması, 554 portunun LAN'dan RTSP dışı komut kabul etmesi, klip sesinin VLC'de yaklaşık 10. saniyede kesilmesi, odada yavaş hareket sürerken kaydın son
+  hareket olayından 30 sn sonra bitmesi.
 - **Araştırma:** hareket algılama, bölgeler ve kaydın `p2pcam` içinde nasıl çalıştığı
   ([İÇ YAPI](docs/IC-YAPI.md)).
 
@@ -84,8 +85,8 @@ değiştirmek kamerayı stoğa düşürmez.
 
   | Firmware (uygulama) | `p2pcam` sha256 | Yamalı md5 | Durum |
   |---|---|---|---|
-  | 57.0.8.0 | `5e2dc1a15734e214…` | `21f0e97266381e55092613c3ca01cb62` | her gün kullanılıyor |
-  | 57.1.2.0 | `146e7faff2f2dfd0…` | `48d1e5939216209524a89bbfddcea895` | bir kullanıcının kamerasında denendi (yama 21'den önce) |
+  | 57.0.8.0 | `5e2dc1a15734e214…` | `ab6c00eeebc6d2e120e669ff14f49c04` | her gün kullanılıyor |
+  | 57.1.2.0 | `146e7faff2f2dfd0…` | `07fead7ebb5207fb1734f3e10c71a886` | bir kullanıcının kamerasında denendi (yama 21'den önce) |
 - Temel hack'in **kalıcı** sürümü gerekir (`HACKTYPE=P`, `/home/minihack.sh`): buluta gerek kalmadan
   WiFi, telnet, FTP ve BusyBox httpd ondan gelir.
 - Derleme bilgisayarı: `python3` ve `squashfs-tools` (`unsquashfs`, `mksquashfs`, xz) olan Linux ya da macOS.
